@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.verification/
+*.log
+# Deployment metadata and local credentials
+.vercel/
