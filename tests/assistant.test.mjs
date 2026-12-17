@@ -105,3 +105,24 @@ test("temporary outages retry once on a supported Flash model", async (t) => {
     model: "gemini-3.1-flash-lite",
   });
 });
+
+import { context } from "../frontend/src/assistant.ts";
+import { initial } from "../frontend/src/data.ts";
+test("late catalog and FAQ matches reach Gemini without customer details or excessive payload", () => {
+  const [b] = initial();
+  b.products = Array.from({ length: 70 }, (_, i) => ({
+    ...b.products[0],
+    name: "Shirt " + i,
+    description: "x".repeat(3000),
+  }));
+  b.faqs = Array.from({ length: 70 }, (_, i) => ({
+    ...b.faqs[0],
+    question: "Location " + i,
+    answer: "z".repeat(2000),
+  }));
+  const req = context("Shirt 69 in Location 68?", b, b.chats[0]);
+  assert.equal(req.products[0].name, "Shirt 69");
+  assert.equal(req.faqs[0].question, "Location 68");
+  assert.ok(JSON.stringify(req).length <= 40000);
+  assert.ok(!JSON.stringify(req).includes(b.chats[0].phone));
+});

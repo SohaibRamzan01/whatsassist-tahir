@@ -67,3 +67,20 @@ test("cancellation and informational requests don't start a booking", () => {
     assert.ok(!r.book && !r.pending);
   }
 });
+
+test("expired offers and unrecognized confirmations never create a visit", () => {
+  const [shop] = initial();
+  const pending = { ...shop.chats[0], pending: true, visitDate: "2020-01-01" };
+  const expired = reply("confirm", shop, pending);
+  assert.ok(!expired.book && !expired.pending);
+  const current = { ...pending, visitDate: undefined };
+  const unclear = reply("maybe", shop, current);
+  assert.ok(!unclear.book && unclear.pending);
+});
+test("short product names and empty catalogs give useful saved replies", () => {
+  const [shop] = initial();
+  shop.products = [{ ...shop.products[0], name: "Cap" }];
+  assert.match(reply("Cap", shop, shop.chats[0]).text, /3,?200/);
+  shop.products = [];
+  assert.match(reply("show me products", shop, shop.chats[0]).text, /No items/);
+});

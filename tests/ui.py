@@ -1,6 +1,9 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
-out=Path(__file__).resolve().parents[1]/'docs'
+import sys
+url=sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:5173'
+out=Path(__file__).resolve().parents[1]/'.verification'/'ui'
+out.mkdir(parents=True,exist_ok=True)
 with sync_playwright() as pw:
  b=pw.chromium.launch(headless=True)
  p=b.new_page(viewport=dict(width=1366,height=800))
@@ -8,7 +11,9 @@ with sync_playwright() as pw:
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.on("dialog",lambda d:d.accept())
- p.goto("http://127.0.0.1:5173",wait_until="networkidle",timeout=30000)
+ # Exercise the offline rules without billing Gemini. Live API checks are separate.
+ p.route("**/api/assistant",lambda r:r.fulfill(json={"configured":False}))
+ p.goto(url,wait_until="networkidle",timeout=30000)
  L=p.locator
  def click(t):p.get_by_text(t,exact=True).first.click()
  def nav(t):

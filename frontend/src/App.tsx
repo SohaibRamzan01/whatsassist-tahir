@@ -33,6 +33,8 @@ import {
 } from "lucide-react";
 import {
   initial,
+  defaultGreeting,
+  localDate,
   uid,
   now,
   reply,
@@ -40,6 +42,29 @@ import {
   type Chat,
   type Message,
 } from "./data";
+function readFields(form: HTMLFormElement) {
+  const fields = Object.fromEntries(new FormData(form).entries()) as Record<
+    string,
+    string
+  >;
+  for (const [key, value] of Object.entries(fields)) {
+    fields[key] = value.trim();
+    if (!fields[key]) {
+      const input = form.elements.namedItem(key) as HTMLInputElement;
+      input.setCustomValidity("Enter a value other than spaces.");
+      input.reportValidity();
+      return null;
+    }
+  }
+  return fields;
+}
+function clearError(e: FormEvent<HTMLFormElement>) {
+  if (
+    e.target instanceof HTMLInputElement ||
+    e.target instanceof HTMLTextAreaElement
+  )
+    e.target.setCustomValidity("");
+}
 const nav = [
   ["Overview", LayoutDashboard],
   ["Inbox", MessageCircle],
@@ -95,6 +120,7 @@ export default function App() {
       kind: string;
       item?: Record<string, string>;
     } | null>(null);
+  const [saved, setSaved] = useState(true);
   const [configured, setConfigured] = useState(false);
   const [pendingIds, setPendingIds] = useState<string[]>([]);
   const [fallback, setFallback] = useState({ id: "", reason: "" });
@@ -114,8 +140,12 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.setItem("whatsassist-v1", JSON.stringify(businesses));
+      setSaved(true);
     } catch {
-      setToast("Storage is full. Changes will last for this session only.");
+      setSaved(false);
+      setToast(
+        "Could not save in this browser. Export a backup before leaving.",
+      );
     }
   }, [businesses]);
   useEffect(() => {
@@ -176,6 +206,7 @@ export default function App() {
       chats: x.chats.map((c) => (c.id === active.id ? fn(c) : c)),
     }));
   const openChat = (c: Chat) => {
+    if (page !== "Inbox") setQuery("");
     setSelected(c.id);
     setFilter("All");
     setDraft("");
@@ -216,7 +247,7 @@ export default function App() {
             c.messages.at(-1)?.id !== m.id)
         )
           return x;
-        const r =
+        const r: ReturnType<typeof reply> | null =
           customer && x.assistant && !c.manual
             ? answer
               ? answer === "BOOK_VISIT"
@@ -248,16 +279,14 @@ export default function App() {
             : []),
         ];
         let appointments = x.appointments;
-        if (r?.book) {
-          const tomorrow = new Date();
-          tomorrow.setDate(tomorrow.getDate() + 1);
+        if (r?.book && r.visitDate) {
           appointments = [
             ...appointments,
             {
               id: uid(),
               name: c.name,
               service: "Store visit",
-              date: tomorrow.toLocaleDateString("en-CA"),
+              date: r.visitDate,
               time: "11:00",
             },
           ];
@@ -273,6 +302,7 @@ export default function App() {
                   status: "open",
                   manual: customer ? z.manual : true,
                   pending: r?.pending ?? false,
+                  visitDate: r?.visitDate,
                 }
               : z,
           ),
@@ -301,6 +331,9 @@ export default function App() {
       }
     }
   };
+  const customers = b.chats.filter((c) =>
+    (c.name + " " + c.phone).toLowerCase().includes(query.trim().toLowerCase()),
+  );
   const filtered = b.chats.filter(
     (c) =>
       (c.name + " " + c.phone + " " + c.messages.map((m) => m.text).join(" "))
@@ -319,11 +352,29 @@ export default function App() {
   };
   const saveItem = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const values = Object.fromEntries(
-      new FormData(e.currentTarget).entries(),
-    ) as Record<string, string>;
+    const values = readFields(e.currentTarget);
+    if (!values) return;
     const kind = modal!.kind;
+    if (
+      kind === "Appointments" &&
+      !(new Date(values.date + "T" + values.time).getTime() > Date.now())
+    ) {
+      const field = e.currentTarget.elements.namedItem(
+        "time",
+      ) as HTMLInputElement;
+      field.setCustomValidity("Choose a future date and time.");
+      field.reportValidity();
+      return;
+    }
     const id = modal?.item?.id || uid();
+    if (
+      kind === "Products" &&
+      (!Number.isSafeInteger(Number(values.stock)) ||
+        !Number.isFinite(Number(values.price)))
+    ) {
+      setToast("Enter a valid price and whole stock quantity.");
+      return;
+    }
     if (kind === "Customer") {
       const name = values.name.trim(),
         phone = values.phone.trim();
@@ -569,7 +620,7 @@ export default function App() {
           <div className="top-actions">
             <span className="connected">
               <span className="tiny-dot" />
-              Saved in this browser
+              {saved ? "Saved in this browser" : "Unsaved changes"}
             </span>
             <button className="primary" onClick={startTest}>
               <FlaskConical size={16} />
@@ -697,7 +748,12 @@ export default function App() {
                   <button
                     className={active.manual ? "takeover engaged" : "takeover"}
                     onClick={() =>
-                      editChat((c) => ({ ...c, manual: !c.manual }))
+                      editChat((c) => ({
+                        ...c,
+                        manual: !c.manual,
+                        pending: false,
+                        visitDate: undefined,
+                      }))
                     }
                   >
                     <Headphones size={15} />
@@ -719,6 +775,8 @@ export default function App() {
                       editChat((c) => ({
                         ...c,
                         status: c.status === "resolved" ? "open" : "resolved",
+                        pending: false,
+                        visitDate: undefined,
                       }));
                       setToast(
                         active.status === "resolved"
@@ -745,9 +803,9 @@ export default function App() {
                 </span>
               </div>
               <div className="message-area">
-                <div className="day-chip">Today</div>
                 <div className="start-note">
-                  <ShieldCheck size={13} />A private conversation with {b.name}
+                  <ShieldCheck size={13} />
+                  Conversation with {b.name}
                 </div>
                 {bubbles(active.messages)}
                 <div ref={end} />
@@ -896,33 +954,31 @@ export default function App() {
                   />
                 </label>
                 <div className="panel">
-                  {b.chats
-                    .filter((c) =>
-                      (c.name + c.phone)
-                        .toLowerCase()
-                        .includes(query.toLowerCase()),
-                    )
-                    .map((c) => (
-                      <button
-                        className="customer-line"
-                        key={c.id}
-                        onClick={() => {
-                          setPage("Inbox");
-                          setSide(false);
-                          openChat(c);
-                        }}
-                      >
-                        <Avatar name={c.name} color={c.color} />
-                        <div>
-                          <strong>{c.name}</strong>
-                          <span>{c.phone}</span>
-                        </div>
-                        <span className="pill">
-                          {c.messages.length} messages
-                        </span>
-                        <ArrowRight size={18} />
-                      </button>
-                    ))}
+                  {!customers.length && (
+                    <p className="empty">
+                      No matching customers. Try a different name or phone
+                      number.
+                    </p>
+                  )}
+                  {customers.map((c) => (
+                    <button
+                      className="customer-line"
+                      key={c.id}
+                      onClick={() => {
+                        setPage("Inbox");
+                        setSide(false);
+                        openChat(c);
+                      }}
+                    >
+                      <Avatar name={c.name} color={c.color} />
+                      <div>
+                        <strong>{c.name}</strong>
+                        <span>{c.phone}</span>
+                      </div>
+                      <span className="pill">{c.messages.length} messages</span>
+                      <ArrowRight size={18} />
+                    </button>
+                  ))}
                 </div>
               </>
             ) : null}
@@ -1065,20 +1121,26 @@ export default function App() {
                 </div>
                 <form
                   className="settings-panel panel"
+                  onInput={clearError}
                   onSubmit={(e) => {
                     e.preventDefault();
-                    const f = new FormData(e.currentTarget);
+                    const fields = readFields(e.currentTarget);
+                    if (!fields) return;
                     update((x) =>
                       page === "Assistant"
-                        ? { ...x, greeting: String(f.get("greeting")) }
+                        ? { ...x, greeting: fields.greeting }
                         : {
                             ...x,
-                            name: String(f.get("name")),
-                            email: String(f.get("email")),
-                            hours: String(f.get("hours")),
+                            name: fields.name,
+                            greeting:
+                              x.greeting === defaultGreeting(x.name)
+                                ? defaultGreeting(fields.name)
+                                : x.greeting,
+                            email: fields.email,
+                            hours: fields.hours,
                             faqs: x.faqs.map((q) =>
                               q.question === "What are your opening hours?"
-                                ? { ...q, answer: String(f.get("hours")) }
+                                ? { ...q, answer: fields.hours }
                                 : q,
                             ),
                           },
@@ -1103,7 +1165,15 @@ export default function App() {
                           aria-label="Automatic replies"
                           className={`toggle ${b.assistant ? "on" : ""}`}
                           onClick={() =>
-                            update((x) => ({ ...x, assistant: !x.assistant }))
+                            update((x) => ({
+                              ...x,
+                              assistant: !x.assistant,
+                              chats: x.chats.map((c) => ({
+                                ...c,
+                                pending: false,
+                                visitDate: undefined,
+                              })),
+                            }))
                           }
                         >
                           <span />
@@ -1162,9 +1232,11 @@ export default function App() {
                       <div className="info-box">
                         <ShieldCheck size={20} />
                         <p>
-                          Changes are saved in this browser. Use fictional
-                          customer details for testing. Each business has its
-                          own inbox.
+                          {saved
+                            ? "Changes are saved in this browser."
+                            : "Changes are not saved. Export a backup before leaving."}{" "}
+                          Use fictional customer details for testing. Each
+                          business has its own inbox.
                         </p>
                       </div>
                     </>
@@ -1251,16 +1323,22 @@ export default function App() {
               {busy === active.id && <p role="status">Writing a reply…</p>}
               <div ref={simEnd} />
             </div>
-            <div className="suggestions">
-              {(active.pending
-                ? ["Confirm", "Cancel"]
-                : ["Show me your products", "Do you deliver?", "Book a visit"]
-              ).map((s) => (
-                <button disabled={!!busy} key={s} onClick={() => send(s, true)}>
-                  {s}
-                </button>
-              ))}
-            </div>
+            {!active.manual && b.assistant && (
+              <div className="suggestions">
+                {(active.pending
+                  ? ["Confirm", "Cancel"]
+                  : ["Show me your products", "Do you deliver?", "Book a visit"]
+                ).map((s) => (
+                  <button
+                    disabled={!!busy}
+                    key={s}
+                    onClick={() => send(s, true)}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
             {(active.manual || !b.assistant) && (
               <div className="manual-note">
                 Automatic replies paused. Reply from the inbox.
@@ -1320,7 +1398,16 @@ export default function App() {
                 <X size={20} />
               </button>
             </div>
-            <form onSubmit={saveItem}>
+            <form
+              onSubmit={saveItem}
+              onInput={(e) => {
+                clearError(e);
+                const time = e.currentTarget.elements.namedItem(
+                  "time",
+                ) as HTMLInputElement | null;
+                time?.setCustomValidity("");
+              }}
+            >
               {(modal.kind === "Customer"
                 ? ["name", "phone"]
                 : modal.kind === "Products"
@@ -1351,7 +1438,13 @@ export default function App() {
                             ? field
                             : "text"
                       }
-                      min={["price", "stock"].includes(field) ? "0" : undefined}
+                      min={
+                        field === "date"
+                          ? localDate()
+                          : ["price", "stock"].includes(field)
+                            ? "0"
+                            : undefined
+                      }
                       step={field === "price" ? "0.01" : undefined}
                       defaultValue={modal.item?.[field] || ""}
                       required

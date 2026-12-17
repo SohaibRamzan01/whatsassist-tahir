@@ -15,6 +15,7 @@ export type Chat = {
   status: "open" | "resolved";
   manual: boolean;
   pending?: boolean;
+  visitDate?: string;
 };
 export type Product = {
   id: string;
@@ -56,6 +57,17 @@ const msg = (role: Message["role"], text: string, time: string): Message => ({
   text,
   time,
 });
+export const defaultGreeting = (name: string) =>
+  `Assalam o Alaikum! Welcome to ${name}. How can we help you today?`;
+export function localDate(offset = 0) {
+  const date = new Date();
+  date.setDate(date.getDate() + offset);
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
 export function seed(name: string, category: string, second = false): Business {
   const products: Product[] = second
     ? [
@@ -197,7 +209,7 @@ export function seed(name: string, category: string, second = false): Business {
     ],
     appointments: [],
     assistant: true,
-    greeting: `Assalam o Alaikum! Welcome to ${name}. How can we help you today?`,
+    greeting: defaultGreeting(name),
     hours: "Monday – Saturday, 10 AM – 8 PM",
     email: second ? "hello@noorstudio.pk" : "hello@almirah.pk",
   };
@@ -212,13 +224,16 @@ export function reply(
   text: string,
   b: Business,
   c: Chat,
-): { text: string; pending?: boolean; book?: boolean } {
+): { text: string; pending?: boolean; book?: boolean; visitDate?: string } {
   const t = text.trim().toLowerCase();
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrow = localDate(1);
+  if (c.pending && c.visitDate && c.visitDate !== tomorrow)
+    return {
+      text: "That time offer has expired. Please request a new visit.",
+      pending: false,
+    };
   const occupied = b.appointments.some(
-    (a) =>
-      a.date === tomorrow.toLocaleDateString("en-CA") && a.time === "11:00",
+    (a) => a.date === tomorrow && a.time === "11:00",
   );
   if (c.pending && /^(cancel|no|do not confirm|don't confirm)[.!]?$/.test(t))
     return { text: "Your request has been cancelled.", pending: false };
@@ -231,14 +246,12 @@ export function reply(
       text: "Tomorrow at 11 AM is booked. Please ask our team for another time.",
       pending: false,
     };
-  const faq = b.faqs.find((f) => f.question.trim().toLowerCase() === t);
-  if (faq) return { text: faq.answer };
-  if (/opening hours|working hours|what time do you/.test(t))
-    return { text: b.hours };
+
   if (c.pending && /^(yes|confirm|okay|ok)[.!]?$/.test(t))
     return {
       text: "You’re booked for tomorrow at 11:00 AM! We look forward to welcoming you.",
       book: true,
+      visitDate: tomorrow,
       pending: false,
     };
   if (/\b(cancel|no)\b/.test(t) && c.pending)
@@ -250,17 +263,37 @@ export function reply(
     return {
       text: "I can arrange a visit for tomorrow at 11:00 AM. Reply “confirm” to book this time, or “cancel” to skip.",
       pending: true,
+      visitDate: tomorrow,
     };
-  const p = b.products.find((p) =>
-    p.name
-      .toLowerCase()
-      .split(/\W+/)
-      .some((w) => w.length > 3 && t.includes(w)),
-  );
+  if (c.pending)
+    return {
+      text: "Reply Confirm to book the offered time or Cancel to skip it.",
+      pending: true,
+      visitDate: tomorrow,
+    };
+  if (/^(hi|hello|hey|salam)[.!]?$/.test(t)) return { text: b.greeting };
+  const faq = b.faqs.find((f) => f.question.trim().toLowerCase() === t);
+  if (faq) return { text: faq.answer };
+  if (/opening hours|working hours|what time do you/.test(t))
+    return { text: b.hours };
+  const p =
+    b.products.find(
+      (p) => p.name.trim() && t.includes(p.name.trim().toLowerCase()),
+    ) ??
+    b.products.find((p) =>
+      p.name
+        .toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u)
+        .some((w) => w.length > 3 && t.includes(w)),
+    );
   if (p && !Number(p.stock)) return { text: p.name + " is out of stock." };
   if (p)
     return {
       text: `${p.name} is Rs. ${Number(p.price).toLocaleString()}. ${p.description} ${p.stock} available.`,
+    };
+  if (!b.products.length && /price|product|collection|service|catalog/.test(t))
+    return {
+      text: "No items are listed yet. Our team can help with availability.",
     };
   if (/price|product|collection|service|catalog/.test(t))
     return {

@@ -19,22 +19,39 @@ function valid(b: Business) {
     b.products.every(
       (p) =>
         strings(p, "id name description price stock") &&
+        Number.isFinite(Number(p.price)) &&
         Number(p.price) >= 0 &&
+        Number.isSafeInteger(Number(p.stock)) &&
         Number(p.stock) >= 0,
     ) &&
     b.faqs.every((q) => strings(q, "id question answer")) &&
-    b.appointments.every((a) => strings(a, "id name service date time")) &&
+    b.appointments.every(
+      (a) =>
+        strings(a, "id name service date time") &&
+        /^\d{4}-\d{2}-\d{2}$/.test(a.date) &&
+        /^([01]\d|2[0-3]):[0-5]\d$/.test(a.time) &&
+        Number.isFinite(Date.parse(a.date + "T" + a.time)),
+    ) &&
+    new Set(b.appointments.map((a) => a.date + "T" + a.time)).size ===
+      b.appointments.length &&
     b.chats.length > 0 &&
     b.chats.every(
       (c) =>
         strings(c, "id name phone color status") &&
+        ["open", "resolved"].includes(c.status) &&
+        (c.pending === undefined || typeof c.pending === "boolean") &&
+        (c.visitDate === undefined || typeof c.visitDate === "string") &&
         typeof c.manual === "boolean" &&
         Number.isInteger(c.unread) &&
         Array.isArray(c.messages) &&
         c.messages.every(
           (m) =>
             strings(m, "id text time role") &&
-            ["owner", "assistant", "customer"].includes(m.role),
+            ["owner", "assistant", "customer"].includes(m.role) &&
+            (m.source === undefined ||
+              ["Gemini", "Saved reply", "Booking", "Fallback"].includes(
+                m.source,
+              )),
         ),
     )
   );
