@@ -120,6 +120,15 @@ export default function App() {
       kind: string;
       item?: Record<string, string>;
     } | null>(null);
+  const [wide, setWide] = useState(
+    () => window.matchMedia("(min-width: 1100px)").matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 1100px)");
+    const change = () => setWide(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
   const [saved, setSaved] = useState(true);
   const [configured, setConfigured] = useState(false);
   const [pendingIds, setPendingIds] = useState<string[]>([]);
@@ -158,7 +167,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
   useEffect(() => {
-    if (!sim && !modal) return;
+    if (!modal && (!sim || wide)) return;
     const previous = document.activeElement as HTMLElement | null;
     const dialog = document.querySelector<HTMLElement>("[role=dialog]");
     const targets = () =>
@@ -188,7 +197,7 @@ export default function App() {
       document.removeEventListener("keydown", trap);
       previous?.focus();
     };
-  }, [sim, modal]);
+  }, [sim, modal, wide]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -226,6 +235,7 @@ export default function App() {
       role: customer ? "customer" : "owner",
       time: now(),
     };
+    const started = performance.now();
     const local = reply(m.text, b, active);
     const useAI =
       customer &&
@@ -265,6 +275,9 @@ export default function App() {
                 {
                   id: uid(),
                   text: r.text,
+                  responseMs: answer
+                    ? Math.round(performance.now() - started)
+                    : undefined,
                   source: (failed
                     ? "Fallback"
                     : r.pending !== undefined
@@ -498,13 +511,18 @@ export default function App() {
         )}
         <p dir="auto">{m.text}</p>
         <span className="message-time">
+          {m.responseMs !== undefined && (
+            <span title="Time from sending the message to receiving the reply">
+              {(m.responseMs / 1000).toFixed(1)}s ·{" "}
+            </span>
+          )}
           {m.time}
           {(m.role === "customer") === customerView && <CheckCheck size={14} />}
         </span>
       </div>
     ));
   return (
-    <div className="app">
+    <div className={sim && wide ? "app presenting" : "app"}>
       <aside className={`sidebar ${side ? "show" : ""}`}>
         <a
           className="brand"
@@ -802,12 +820,23 @@ export default function App() {
                   {active.manual ? "Human touch" : "Always here to help"}
                 </span>
               </div>
-              <div className="message-area">
+              <div
+                className="message-area"
+                role="log"
+                aria-label="Owner conversation"
+                aria-live="polite"
+              >
                 <div className="start-note">
                   <ShieldCheck size={13} />
                   Conversation with {b.name}
                 </div>
                 {bubbles(active.messages)}
+                {busy && (
+                  <p className="reply-progress" role="status">
+                    <Sparkles size={14} />
+                    Gemini is writing a reply…
+                  </p>
+                )}
                 <div ref={end} />
               </div>
               <div className="composer-wrap">
@@ -1279,11 +1308,16 @@ export default function App() {
         )}
       </main>
       {sim && (
-        <div className="modal-backdrop" onClick={() => setSim(false)}>
+        <div
+          className={wide ? "customer-dock" : "modal-backdrop"}
+          onClick={() => {
+            if (!wide) setSim(false);
+          }}
+        >
           <section
             className="simulator"
-            role="dialog"
-            aria-modal="true"
+            role={wide ? "region" : "dialog"}
+            aria-modal={wide ? undefined : true}
             aria-label="Customer simulator"
             onClick={(e) => e.stopPropagation()}
           >
@@ -1292,7 +1326,7 @@ export default function App() {
                 <MessageCircle size={23} />
               </span>
               <div>
-                <h2>On the customer’s side</h2>
+                <h2>Customer chat</h2>
                 <p>
                   {b.name} · Chatting as {active.name}
                 </p>
@@ -1314,7 +1348,12 @@ export default function App() {
                   : "Gemini · Recent messages and business details may be sent to Google"
                 : "Simulator · Replies use your products and FAQs"}
             </div>
-            <div className="sim-messages">
+            <div
+              className="sim-messages"
+              role="log"
+              aria-live="polite"
+              aria-label="Customer conversation"
+            >
               {!active.messages.length && (
                 <p className="empty">
                   Type your first question or choose a suggestion below.

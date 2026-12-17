@@ -1917,7 +1917,84 @@ main {
     line-height: 1.2;
   }
 }
-.backup {margin-top:20px}
-.backup p {color:#49655a}
-.backup div {display:flex;gap:12px;flex-wrap:wrap}
-.backup input[hidden]{display:none}
+.backup {
+  margin-top: 20px;
+}
+.backup p {
+  color: #49655a;
+}
+.backup div {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.backup input[hidden] {
+  display: none;
+}
+
+.reply-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #215d49;
+  background: white;
+  border: 1px solid #c7dfd4;
+  border-radius: 8px;
+  padding: 12px;
+  align-self: flex-start;
+  flex-shrink: 0;
+}
+@media (min-width: 1100px) {
+  .presenting {
+    padding-right: 400px;
+  }
+  .presenting > .sidebar {
+    display: none;
+  }
+  .presenting .conversations {
+    width: 255px;
+    min-width: 255px;
+  }
+  .presenting .thread-header {
+    padding: 16px;
+    gap: 8px;
+  }
+  .presenting .contact span,
+  .presenting .status-info {
+    display: none;
+  }
+  .presenting .message-area {
+    padding: 20px;
+  }
+  .presenting .message {
+    max-width: 92%;
+  }
+  .presenting .topbar {
+    padding-inline: 20px;
+  }
+  .presenting .connected {
+    display: none;
+  }
+  .customer-dock {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: 400px;
+    border-left: 1px solid #bcd5ca;
+    background: white;
+    z-index: 40;
+  }
+  .customer-dock .simulator {
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .customer-dock .simulator header {
+    min-height: 90px;
+  }
+  .customer-dock .sim-messages {
+    min-height: 0;
+  }
+}

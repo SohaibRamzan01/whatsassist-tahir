@@ -3,6 +3,7 @@ export type Message = {
   role: "customer" | "assistant" | "owner";
   text: string;
   time: string;
+  responseMs?: number;
   source?: "Gemini" | "Saved reply" | "Booking" | "Fallback";
 };
 export type Chat = {

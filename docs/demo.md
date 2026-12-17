@@ -8,3 +8,11 @@
 6. Change businesses in the sidebar. Check that the edited price and booking stayed in the original business. Switch back and reload to check browser persistence.
 
 The two demo businesses share a browser, so do not enter personal information. Test chat writes to the selected demo conversation and can add demo appointments.
+
+## Present the monitored conversation
+
+On a desktop at least 1100 pixels wide, open Inbox and choose the plus button to create a fictional customer. Customer chat opens beside the owner's inbox. Type as the customer on the right. The center shows the message immediately, followed by the Gemini writing indicator and response. Gemini replies include the time taken.
+
+Choose Take over in the center to pause automatic replies and type a personal reply in the owner composer. It appears in Customer chat. Choose Return to assistant to resume automatic replies. Close Customer chat to return to the full dashboard.
+
+This demonstration shares browser state. The customer panel represents the customer side of the simulator. Separate devices do not synchronize until shared storage is implemented.
