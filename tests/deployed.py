@@ -15,15 +15,15 @@ with sync_playwright() as pw:
     p.locator('[name=phone]').fill('0000000000')
     p.locator('.edit-modal .primary').click()
     def send(text):
-        p.locator('.sim-form input').fill(text)
-        p.locator('.sim-form button').click()
+        p.locator('.customer-composer input').fill(text)
+        p.locator('.customer-composer button').click()
     def check(text):
-        p.locator('.sim-messages .message').filter(has_text=text).last.wait_for()
+        p.locator('.message-area .message').filter(has_text=text).last.wait_for()
     send('Book a visit')
     p.get_by_role('button',name='Confirm',exact=True).click()
     check('booked for tomorrow')
     print('API status, new customer and booking passed')
-    p.get_by_label('Close simulator').click()
+    pass
     p.locator('.nav-item').filter(has_text='Settings').click()
     with p.expect_download() as download:
         p.get_by_text('Export backup').click()
@@ -42,7 +42,7 @@ with sync_playwright() as pw:
         else:route.fulfill(json={'answer':'Mock Gemini answer'})
     p.route('**/api/assistant',fake)
     p.reload(wait_until='networkidle')
-    p.get_by_text('Test chat',exact=True).click()
+    p.get_by_text('Open inbox',exact=True).click()
     send('Price of kurta?')
     check('Mock Gemini answer')
     send('error')

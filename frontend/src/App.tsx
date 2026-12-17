@@ -111,7 +111,6 @@ export default function App() {
     [query, setQuery] = useState(""),
     [filter, setFilter] = useState("All"),
     [draft, setDraft] = useState(""),
-    [sim, setSim] = useState(false),
     [simDraft, setSimDraft] = useState(""),
     [mobileThread, setMobileThread] = useState(false),
     [side, setSide] = useState(false),
@@ -120,15 +119,6 @@ export default function App() {
       kind: string;
       item?: Record<string, string>;
     } | null>(null);
-  const [wide, setWide] = useState(
-    () => window.matchMedia("(min-width: 1100px)").matches,
-  );
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 1100px)");
-    const change = () => setWide(media.matches);
-    media.addEventListener("change", change);
-    return () => media.removeEventListener("change", change);
-  }, []);
   const [saved, setSaved] = useState(true);
   const [configured, setConfigured] = useState(false);
   const [pendingIds, setPendingIds] = useState<string[]>([]);
@@ -142,8 +132,7 @@ export default function App() {
   const b = businesses[bi],
     active = b.chats.find((c) => c.id === selected) || b.chats[0];
   const busy = pendingIds.includes(active.id) ? active.id : "";
-  const end = useRef<HTMLDivElement>(null),
-    simEnd = useRef<HTMLDivElement>(null);
+  const end = useRef<HTMLDivElement>(null);
   const update = (fn: (b: Business) => Business) =>
     setBusinesses((bs) => bs.map((x, i) => (i === bi ? fn(x) : x)));
   useEffect(() => {
@@ -159,15 +148,14 @@ export default function App() {
   }, [businesses]);
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: "smooth" });
-    simEnd.current?.scrollIntoView({ behavior: "smooth" });
-  }, [active.id, active.messages.length, busy, sim, page, mobileThread]);
+  }, [active.id, active.messages.length, busy, page, mobileThread]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(""), 3500);
     return () => clearTimeout(t);
   }, [toast]);
   useEffect(() => {
-    if (!modal && (!sim || wide)) return;
+    if (!modal) return;
     const previous = document.activeElement as HTMLElement | null;
     const dialog = document.querySelector<HTMLElement>("[role=dialog]");
     const targets = () =>
@@ -197,12 +185,11 @@ export default function App() {
       document.removeEventListener("keydown", trap);
       previous?.focus();
     };
-  }, [sim, modal, wide]);
+  }, [modal]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setModal(null);
-        setSim(false);
         setSide(false);
       }
     };
@@ -357,9 +344,8 @@ export default function App() {
         (filter === "Resolved" && c.status === "resolved") ||
         (filter === "Assigned" && c.manual)),
   );
-  const startTest = () => {
+  const openInbox = () => {
     setMobileThread(true);
-    setSim(true);
     setPage("Inbox");
     setSide(false);
   };
@@ -419,7 +405,7 @@ export default function App() {
       }
       setQuery("");
       setModal(null);
-      startTest();
+      openInbox();
       return;
     }
     if (
@@ -522,7 +508,7 @@ export default function App() {
       </div>
     ));
   return (
-    <div className={sim && wide ? "app presenting" : "app"}>
+    <div className="app">
       <aside className={`sidebar ${side ? "show" : ""}`}>
         <a
           className="brand"
@@ -558,7 +544,6 @@ export default function App() {
               setSelected("");
               setMobileThread(false);
               setQuery("");
-              setSim(false);
               setDraft("");
               setSimDraft("");
             }}
@@ -640,9 +625,9 @@ export default function App() {
               <span className="tiny-dot" />
               {saved ? "Saved in this browser" : "Unsaved changes"}
             </span>
-            <button className="primary" onClick={startTest}>
+            <button className="primary" onClick={openInbox}>
               <FlaskConical size={16} />
-              Test chat
+              Open inbox
               <ArrowUpRight size={15} />
             </button>
           </div>
@@ -814,7 +799,7 @@ export default function App() {
                   : active.manual
                     ? "You’re managing this conversation"
                     : b.assistant
-                      ? "Your assistant is taking care of this conversation"
+                      ? "Owner monitor · AI replies on"
                       : "Assistant paused — manual replies enabled"}
                 <span className="status-info">
                   {active.manual ? "Human touch" : "Always here to help"}
@@ -823,7 +808,7 @@ export default function App() {
               <div
                 className="message-area"
                 role="log"
-                aria-label="Owner conversation"
+                aria-label="Conversation"
                 aria-live="polite"
               >
                 <div className="start-note">
@@ -839,42 +824,128 @@ export default function App() {
                 )}
                 <div ref={end} />
               </div>
-              <div className="composer-wrap">
+              <div className="composer-wrap direct-chat">
+                <div className="chat-instruction">
+                  <strong>Chat as {active.name}</strong>
+                  <span>Your message goes to {b.name}’s assistant.</span>
+                </div>
+                {active.manual || !b.assistant ? (
+                  <div className="manual-note" role="status">
+                    AI replies are paused.
+                    <button
+                      className="text-button"
+                      onClick={() => {
+                        update((x) => ({
+                          ...x,
+                          assistant: true,
+                          chats: x.chats.map((c) =>
+                            c.id === active.id
+                              ? { ...c, manual: false, pending: false }
+                              : c,
+                          ),
+                        }));
+                      }}
+                    >
+                      Resume AI replies
+                    </button>
+                  </div>
+                ) : (
+                  <div className="suggestions">
+                    {(active.pending
+                      ? ["Confirm", "Cancel"]
+                      : [
+                          "Show me your products",
+                          "Do you deliver?",
+                          "Book a visit",
+                        ]
+                    ).map((text) => (
+                      <button
+                        key={text}
+                        disabled={!!busy}
+                        onClick={() => send(text, true)}
+                      >
+                        {text}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {fallback.id === active.id &&
+                  active.messages.at(-1)?.source === "Fallback" && (
+                    <p className="manual-note">
+                      {fallback.reason}. This reply used saved answers.
+                    </p>
+                  )}
                 <form
-                  className="composer"
+                  className="composer customer-composer"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    send(draft);
+                    send(simDraft, true);
                   }}
                 >
                   <input
                     dir="auto"
-                    aria-label="Reply to customer"
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    placeholder={
-                      active.manual
-                        ? "Write your reply…"
-                        : "Jump in with a personal reply…"
-                    }
+                    maxLength={1200}
+                    aria-label="Customer message"
+                    placeholder="Type a message to the AI…"
+                    value={simDraft}
+                    onChange={(e) => setSimDraft(e.target.value)}
                   />
                   <button
                     className="send-btn"
-                    disabled={!draft.trim()}
-                    aria-label="Send reply"
+                    aria-label="Send customer message"
+                    disabled={!!busy || !simDraft.trim()}
                   >
                     <Send size={18} />
                   </button>
                 </form>
                 <div className="composer-note">
                   <span>
-                    <Sparkles size={12} />
-                    {active.manual
-                      ? "You’re in control. Return to assistant anytime."
-                      : "Sending a reply will take over this conversation."}
+                    {configured
+                      ? "Gemini answers using this business’s information."
+                      : "Replies use saved products and FAQs."}
                   </span>
                   <span>Enter to send</span>
                 </div>
+                <details key={active.id} className="owner-controls">
+                  <summary>Owner controls · Reply manually</summary>
+                  <p>Owner replies pause the AI for this conversation.</p>
+
+                  <form
+                    className="composer"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      send(draft);
+                    }}
+                  >
+                    <input
+                      dir="auto"
+                      aria-label="Reply to customer"
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      placeholder={
+                        active.manual
+                          ? "Write your reply…"
+                          : "Jump in with a personal reply…"
+                      }
+                    />
+                    <button
+                      className="send-btn"
+                      disabled={!draft.trim()}
+                      aria-label="Send reply"
+                    >
+                      <Send size={18} />
+                    </button>
+                  </form>
+                  <div className="composer-note">
+                    <span>
+                      <Sparkles size={12} />
+                      {active.manual
+                        ? "You’re in control. Return to assistant anytime."
+                        : "Sending a reply will take over this conversation."}
+                    </span>
+                    <span>Enter to send</span>
+                  </div>
+                </details>
               </div>
             </section>
           </div>
@@ -953,7 +1024,7 @@ export default function App() {
                     >
                       Build your knowledge base <ArrowRight size={16} />
                     </button>
-                    <button className="text-button" onClick={startTest}>
+                    <button className="text-button" onClick={openInbox}>
                       Try a customer conversation
                     </button>
                   </section>
@@ -1120,9 +1191,9 @@ export default function App() {
                     <CalendarDays size={36} />
                     <h3>Your next visit starts here</h3>
                     <p>
-                      Add an appointment, or ask to book a visit in Test chat.
+                      Add an appointment, or ask to book a visit in Open inbox.
                     </p>
-                    <button className="primary" onClick={startTest}>
+                    <button className="primary" onClick={openInbox}>
                       Try booking a visit
                     </button>
                   </div>
@@ -1307,110 +1378,6 @@ export default function App() {
           </div>
         )}
       </main>
-      {sim && (
-        <div
-          className={wide ? "customer-dock" : "modal-backdrop"}
-          onClick={() => {
-            if (!wide) setSim(false);
-          }}
-        >
-          <section
-            className="simulator"
-            role={wide ? "region" : "dialog"}
-            aria-modal={wide ? undefined : true}
-            aria-label="Customer simulator"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <header>
-              <span className="brand-mark">
-                <MessageCircle size={23} />
-              </span>
-              <div>
-                <h2>Customer chat</h2>
-                <p>
-                  {b.name} · Chatting as {active.name}
-                </p>
-              </div>
-              <button
-                className="icon-btn"
-                aria-label="Close simulator"
-                onClick={() => setSim(false)}
-              >
-                <X size={20} />
-              </button>
-            </header>
-            <div className="sim-notice">
-              <FlaskConical size={14} />
-              {configured
-                ? fallback.id === active.id &&
-                  active.messages.at(-1)?.source === "Fallback"
-                  ? fallback.reason + " · Using saved answers"
-                  : "Gemini · Recent messages and business details may be sent to Google"
-                : "Simulator · Replies use your products and FAQs"}
-            </div>
-            <div
-              className="sim-messages"
-              role="log"
-              aria-live="polite"
-              aria-label="Customer conversation"
-            >
-              {!active.messages.length && (
-                <p className="empty">
-                  Type your first question or choose a suggestion below.
-                </p>
-              )}
-              {bubbles(active.messages, true)}
-              {busy === active.id && <p role="status">Writing a reply…</p>}
-              <div ref={simEnd} />
-            </div>
-            {!active.manual && b.assistant && (
-              <div className="suggestions">
-                {(active.pending
-                  ? ["Confirm", "Cancel"]
-                  : ["Show me your products", "Do you deliver?", "Book a visit"]
-                ).map((s) => (
-                  <button
-                    disabled={!!busy}
-                    key={s}
-                    onClick={() => send(s, true)}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-            )}
-            {(active.manual || !b.assistant) && (
-              <div className="manual-note">
-                Automatic replies paused. Reply from the inbox.
-              </div>
-            )}
-            <form
-              className="sim-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                send(simDraft, true);
-              }}
-            >
-              <input
-                autoFocus
-                maxLength={1200}
-                dir="auto"
-                aria-label="Customer message"
-                placeholder="Type as a customer…"
-                value={simDraft}
-                onChange={(e) => setSimDraft(e.target.value)}
-              />
-              <button
-                className="send-btn"
-                aria-label="Send customer message"
-                disabled={!!busy || !simDraft.trim()}
-              >
-                <Send size={18} />
-              </button>
-            </form>
-          </section>
-        </div>
-      )}
       {modal && (
         <div className="modal-backdrop" onClick={() => setModal(null)}>
           <section
