@@ -34,6 +34,15 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       {
+        name: "deployment-revision",
+        apply: "build",
+        transformIndexHtml() {
+          const revision = process.env.VERCEL_GIT_COMMIT_SHA;
+          if (!/^[a-f0-9]{40}$/i.test(revision ?? "")) return;
+          return [{ tag: "meta", attrs: { name: "app-revision", content: revision } }];
+        },
+      },
+      {
         name: "assistant-local",
         configureServer: install,
         configurePreviewServer: install,

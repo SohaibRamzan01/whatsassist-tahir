@@ -22,7 +22,11 @@ If dependencies are already installed, skip the install. Vite hosts the same ass
 4. Open Assistant to check configuration. Use Test chat to ask an open question. A configured status only checks key presence. A failed provider request shows a fallback notice.
 5. Optionally override the model with `GEMINI_MODEL`. For local use add GEMINI_API_KEY to frontend/.env.local without replacing existing settings and restart Vite.
 
-The production root is frontend/. The Vercel CLI project is whatsassist-tahir in david-charles-projects. Deployments are manual. Changes to files on this laptop are not automatically published.
+## Publish updates
+
+Vercel builds `frontend/` from the `main` branch of [SohaibRamzan01/whatsassist-tahir](https://github.com/SohaibRamzan01/whatsassist-tahir). Run `npm.cmd run build` in `frontend` before pushing. Commit your changes and push to `origin main`. Check the production deployment in [Vercel](https://vercel.com/david-charles-projects/whatsassist-tahir/deployments). The live page's `app-revision` meta tag identifies the deployed Git commit when Vercel provides the SHA.
+
+Git publishes application code. Changes to records in the browser stay in that browser. Use Settings to move business data between devices.
 
 ## Data and limits
 
