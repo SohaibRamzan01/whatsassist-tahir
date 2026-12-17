@@ -496,7 +496,7 @@ export default function App() {
                 : "You"}
           </span>
         )}
-        <p>{m.text}</p>
+        <p dir="auto">{m.text}</p>
         <span className="message-time">
           {m.time}
           {(m.role === "customer") === customerView && <CheckCheck size={14} />}
@@ -819,6 +819,7 @@ export default function App() {
                   }}
                 >
                   <input
+                    dir="auto"
                     aria-label="Reply to customer"
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
@@ -1354,6 +1355,7 @@ export default function App() {
               <input
                 autoFocus
                 maxLength={1200}
+                dir="auto"
                 aria-label="Customer message"
                 placeholder="Type as a customer…"
                 value={simDraft}

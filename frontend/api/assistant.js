@@ -84,6 +84,27 @@ export default async function handler(req, res) {
     history: items(body.history, ["role", "text"], 6),
     question: clean(body.text, 1200),
   };
+  const arabicScript = /[\u0620-\u064a\u0671-\u06d3]/u;
+  const roman = /roman\s*urdu|رومن\s*اردو/i.test(context.question);
+  const english = /\b(?:in english|english mein)\b|انگریزی میں/i.test(
+    context.question,
+  );
+  const urdu =
+    !roman &&
+    !english &&
+    (arabicScript.test(context.question) ||
+      /\bin urdu\b|urdu (?:script|mein)/i.test(context.question));
+  const language = urdu
+    ? "Write the answer in Urdu using Urdu script (اردو رسم الخط), never transliterated Roman Urdu. Use 0-9 for prices."
+    : roman
+      ? "Use Roman Urdu with Latin letters."
+      : english
+        ? "Use English."
+        : "Match the current question's language.";
+  let rules =
+    instruction +
+    " The latest question overrides the language of earlier messages. Except for BOOK_VISIT, " +
+    language;
   const pinned = process.env.GEMINI_MODEL?.trim();
   let model =
     pinned ||
@@ -105,7 +126,7 @@ export default async function handler(req, res) {
             "x-goog-api-key": key,
           },
           body: JSON.stringify({
-            systemInstruction: { parts: [{ text: instruction }] },
+            systemInstruction: { parts: [{ text: rules }] },
             contents: [
               { role: "user", parts: [{ text: JSON.stringify(context) }] },
             ],
@@ -127,6 +148,18 @@ export default async function handler(req, res) {
           answer &&
           (!candidate.finishReason || candidate.finishReason === "STOP")
         ) {
+          if (
+            answer !== "BOOK_VISIT" &&
+            ((urdu && !arabicScript.test(answer)) ||
+              (roman && arabicScript.test(answer)))
+          ) {
+            if (attempt === 0) {
+              rules +=
+                " Your previous answer used the wrong script. " + language;
+              continue;
+            }
+            return res.status(502).json({ error: "language" });
+          }
           if (!pinned)
             preferred = { name: model, expires: Date.now() + 600000 };
           return res.json({ answer: answer.slice(0, 2000), model });
