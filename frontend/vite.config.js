@@ -37,7 +37,7 @@ export default defineConfig(({ mode }) => {
         name: "deployment-revision",
         apply: "build",
         transformIndexHtml() {
-          const revision = process.env.VERCEL_GIT_COMMIT_SHA;
+          const revision = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.COMMIT_REF;
           if (!/^[a-f0-9]{40}$/i.test(revision ?? "")) return;
           return [{ tag: "meta", attrs: { name: "app-revision", content: revision } }];
         },
